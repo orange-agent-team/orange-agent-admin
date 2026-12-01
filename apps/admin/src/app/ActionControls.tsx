@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Descriptions, Input, Select, Space, Spin, Typography } from 'antd';
+import { Alert, Button, Descriptions, Input, Radio, Select, Space, Spin, Typography } from 'antd';
 import { AdminClient, ApiFailure, type ActionOperation, type ActionRevision } from '../api/client';
 import { allowed, type AdminAction, type AdminSession, type NodeView, type Scope, type PriceDraft,type TestRefundReview, type CaseActivity, type ConsentReview, type GrantDetail, type RoleBinding, type DeviceIssuerKeyReview } from '../api/contracts';
 import {CertificationFacts} from './CertificationFacts';
@@ -12,6 +12,7 @@ type NodeKind = keyof typeof names;
 type Pending<T> = { key: string; run: () => Promise<T> };
 
 export function ActionLookup({ scope, invalidate, onFound }: { scope: Scope; invalidate: () => void; onFound: (action: AdminAction) => void }) {
+  const [mode, setMode] = useState<'action' | 'request'>('action');
   const [id, setId] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -22,7 +23,9 @@ export function ActionLookup({ scope, invalidate, onFound }: { scope: Scope; inv
     const controller = new AbortController(); current.current = controller;
     setBusy(true); setFailed(false);
     try {
-      const result = await api.action(id, scope, controller.signal);
+      const result = mode === 'request'
+        ? await api.actionByOwnRequest(id, scope, controller.signal)
+        : await api.action(id, scope, controller.signal);
       if (!controller.signal.aborted) onFound(result.action);
     } catch (error) {
       if (!controller.signal.aborted) {
@@ -32,14 +35,19 @@ export function ActionLookup({ scope, invalidate, onFound }: { scope: Scope; inv
     } finally { if (!controller.signal.aborted) setBusy(false); }
   }
   return <section className="action-form" aria-label="按原操作编号核对">
-    <h3>按原操作编号核对</h3><p className="muted">用于独立审批或核对已提交请求，不会创建或执行新操作。</p>
+    <h3>核对管理操作</h3>
+    <Radio.Group aria-label="查询编号类型" value={mode} onChange={event => {
+      current.current?.abort(); setBusy(false); setFailed(false); setId(''); setMode(event.target.value);
+    }}>
+      <Radio value="action">操作编号</Radio><Radio value="request">本人请求编号</Radio>
+    </Radio.Group>
     <form onSubmit={event => { event.preventDefault(); if (id && !busy) void find(); }}>
       <Space.Compact style={{ width: '100%' }}>
-        <Input aria-label="操作编号查询" value={id} maxLength={128} onChange={event => { current.current?.abort(); setBusy(false); setId(event.target.value); setFailed(false); }} />
+        <Input aria-label={mode === 'request' ? '本人请求编号查询' : '操作编号查询'} value={id} maxLength={128} onChange={event => { current.current?.abort(); setBusy(false); setId(event.target.value); setFailed(false); }} />
         <Button htmlType="submit" loading={busy} disabled={!id || busy}>按编号读取</Button>
       </Space.Compact>
     </form>
-    {failed && <Alert type="warning" showIcon title="未能读取原操作，请核对编号与当前范围。" />}
+    {failed && <Alert type="warning" showIcon title={mode === 'request' ? '未查到当前身份可读的已提交记录。请保留原请求编号。' : '未能读取原操作，请核对编号与当前范围。'} />}
   </section>;
 }
 

@@ -5,6 +5,17 @@ import { action, auditEvent, scopePermissions, otherScope, session, staging } fr
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 describe('current session, scope and schema boundaries', () => {
+  it('resolves a committed request by GET and binds its key, revision and scope', async () => {
+    const doc = action();
+    const result = (key: string) => new Response(JSON.stringify(doc), { headers: { 'Content-Type': 'application/json', ETag: `"${doc.version}"`, 'Orange-Request-Key': key } });
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(result('old/key+1')).mockResolvedValueOnce(result('different'));
+    const client = new AdminClient(fetcher);
+    expect((await client.actionByOwnRequest('old/key+1', staging)).action.action_id).toBe(doc.action_id);
+    expect(fetcher.mock.calls[0][0]).toBe('/admin/v1/action-requests?request_key=old%2Fkey%2B1');
+    expect(fetcher.mock.calls[0][1]?.method).toBe('GET');
+    expect(fetcher.mock.calls[0][1]?.body).toBeUndefined();
+    await expect(client.actionByOwnRequest('old/key+1', staging)).rejects.toMatchObject({code:'OUTCOME_UNCONFIRMED'});
+  });
   it('binds mutation to server preview, exact ETag and stable caller-owned idempotency key', async () => {
     const doc = action();
     const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => new Response(JSON.stringify(doc), { status: 202, headers: { ETag: '"v2"' } }));

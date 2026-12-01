@@ -113,10 +113,22 @@ test('two real MFA subjects review the same immutable request and cannot bypass 
   const other = await browser.newContext({ ignoreHTTPSErrors: true, baseURL: 'https://127.0.0.1:43112' });
   try {
     const maker = await login(page);
-    const created = await page.request.post('/admin/v1/actions', { headers: { Origin: 'https://127.0.0.1:43112', 'X-CSRF-Token': maker.csrf_token, 'Idempotency-Key': crypto.randomUUID() }, data: {
+    const requestKey = crypto.randomUUID();
+    const created = await page.request.post('/admin/v1/actions', { headers: { Origin: 'https://127.0.0.1:43112', 'X-CSRF-Token': maker.csrf_token, 'Idempotency-Key': requestKey }, data: {
       scope: { environment: 'dev', kind: 'platform', scope_id: 'platform' }, target_version: 'v1', ticket_id: 'local-independent-ticket', reason: 'Real independent reviewer acceptance', action_type: 'node.resume', payload: { node_id: node, health_report_id: 'test-untrusted-health' },
     } });
     expect(created.status()).toBe(201); const original = decode('AdminAction', await created.json());
+    await page.getByRole('link',{name:'管理操作',exact:false}).first().click();
+    await page.getByRole('radio',{name:'本人请求编号',exact:true}).check();
+    await page.getByRole('textbox',{name:'本人请求编号查询',exact:true}).fill(requestKey);
+    const resolved = page.waitForResponse(r => new URL(r.url()).pathname === '/admin/v1/action-requests');
+    await page.getByRole('button',{name:'按编号读取',exact:true}).click();
+    const receipt = await resolved;
+    expect(receipt.request().method()).toBe('GET');
+    expect(receipt.status()).toBe(200);
+    expect(await receipt.headerValue('orange-request-key')).toBe(requestKey);
+    expect(decode('AdminAction',await receipt.json())).toEqual(original);
+    await expect(page.getByRole('button',{name:'读取最新审批预览',exact:true})).toBeVisible();
     const reviewPage = await other.newPage(); await login(reviewPage, false, reviewer);
     await reviewPage.getByRole('link', { name: '管理操作', exact: false }).first().click();
     // The reviewer uses the original ID instead of searching historical pages.

@@ -292,18 +292,24 @@ export class AdminClient {
     }
     return { response, raw };
   }
-  private async actionRequest(path: string, init: RequestInit, expectedScope: Scope, expectedId?: string): Promise<ActionRevision> {
+  private async actionRequest(path: string, init: RequestInit, expectedScope: Scope, expectedId?: string, expectedKey?: string): Promise<ActionRevision> {
     const { response, raw } = await this.jsonRequest(path, init);
     let action: AdminAction;
     try { action = decode('AdminAction', raw); } catch { throw new ApiFailure(response.status, 'OUTCOME_UNCONFIRMED'); }
     if (scopeKey(action.request.scope) !== scopeKey(expectedScope) || (expectedId && action.action_id !== expectedId)) throw new ApiFailure(403, 'SCOPE_MISMATCH');
     const etag = response.headers.get('etag');
     if (etag !== `"${action.version}"`) throw new ApiFailure(response.status, 'OUTCOME_UNCONFIRMED');
+    if (expectedKey !== undefined && response.headers.get('Orange-Request-Key') !== expectedKey) throw new ApiFailure(response.status, 'OUTCOME_UNCONFIRMED');
     return { action, etag };
   }
   async action(actionId: string, scope: Scope, signal?: AbortSignal): Promise<ActionRevision> {
     assertId(actionId);
     return this.actionRequest(`/admin/v1/actions/${encodeURIComponent(actionId)}`, { signal, headers: { Accept: 'application/json' } }, scope, actionId);
+  }
+  async actionByOwnRequest(key: string, scope: Scope, signal?: AbortSignal): Promise<ActionRevision> {
+    if (!/^[!-~]{1,128}$/.test(key)) throw new Error('INVALID_REQUEST_KEY');
+    const query = new URLSearchParams({ request_key: key });
+    return this.actionRequest(`/admin/v1/action-requests?${query}`, { method: 'GET', signal, headers: { Accept: 'application/json' } }, scope, undefined, key);
   }
   async createAction(request: AdminAction['request'], csrf: string, key: string): Promise<ActionRevision> {
     decode('AdminActionCreate', request);
