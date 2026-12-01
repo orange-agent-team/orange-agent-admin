@@ -9,7 +9,7 @@ const api = new AdminClient();
 const names = { 'node.drain': '节点排空', 'node.quarantine': '节点隔离', 'node.resume': '节点恢复' };
 const permissions = { 'node.drain': 'nodes.drain', 'node.quarantine': 'nodes.quarantine', 'node.resume': 'nodes.resume' };
 type NodeKind = keyof typeof names;
-type Pending<T> = { key: string; run: () => Promise<T> };
+type Pending<T> = { key: string; run: () => Promise<T>; read?: (signal: AbortSignal) => Promise<T> };
 
 export function ActionLookup({ scope, invalidate, onFound }: { scope: Scope; invalidate: () => void; onFound: (action: AdminAction) => void }) {
   const [mode, setMode] = useState<'action' | 'request'>('action');
@@ -57,10 +57,30 @@ export function useIntent<T = ActionRevision>(session: AdminSession, invalidate:
   const [pending, setPending] = useState<Pending<T>>();
   const [error, setError] = useState<unknown>();
   const active = useRef(true);
-  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  const lookup = useRef<AbortController | undefined>(undefined);
+  const [lookupMessage, setLookupMessage] = useState<string>();
+  useEffect(() => { active.current = true; return () => { active.current = false; lookup.current?.abort(); }; }, []);
+  async function readOriginal(intent: Pending<T>) {
+    if (lock.current || !intent.read) return;
+    const abort = new AbortController();
+    lookup.current = abort; lock.current = true; setBusy(true); setLookupMessage(undefined);
+    try {
+      const result = await intent.read(abort.signal);
+      if (!abort.signal.aborted) { setPending(undefined); setError(undefined); completed(result); }
+    } catch (failure) {
+      if (abort.signal.aborted) return;
+      if (failure instanceof ApiFailure && [401,403].includes(failure.status)) { invalidate(); return; }
+      setLookupMessage(failure instanceof ApiFailure && failure.status === 404
+        ? '尚未找到已提交记录，可以稍后再查。'
+        : '暂时无法核对原请求，已保留请求编号。');
+    } finally {
+      lock.current = false;
+      if (active.current) setBusy(false);
+    }
+  }
   async function send(intent: Pending<T>) {
     if (lock.current) return;
-    lock.current = true; setBusy(true); setError(undefined);
+    lock.current = true; setBusy(true); setError(undefined); setLookupMessage(undefined);
     try {
       const result = await intent.run();
       if (active.current) { setPending(undefined); completed(result); }
@@ -84,17 +104,22 @@ export function useIntent<T = ActionRevision>(session: AdminSession, invalidate:
   }
   const notice = <>
     {pending && <Alert type="warning" showIcon title="提交结果尚未确认" description={<>
-      <p>不要重新创建相同操作。可按同一个请求编号核对，重试会沿用原始内容与幂等键。</p>
-      <Typography.Text copyable>{pending.key}</Typography.Text><p><Button loading={busy} onClick={() => { void send(pending); }}>核对原请求</Button></p>
+      <p>保留此请求编号。手动重试会提交原始内容，并沿用同一幂等键。</p>
+      <Typography.Text copyable>{pending.key}</Typography.Text>
+      {lookupMessage && <p role="status">{lookupMessage}</p>}
+      <p><Space wrap>
+        {pending.read && <Button disabled={busy} onClick={() => { void readOriginal(pending); }}>只读核对</Button>}
+        <Button disabled={busy} onClick={() => { void send(pending); }}>用原键重试</Button>
+      </Space></p>
     </>} />}
     {error && !pending && <Alert type="warning" showIcon title={error instanceof ApiFailure && error.code === 'STEP_UP_REQUIRED' ? '需要重新验证管理员身份' : '操作未被接受'} description={
       error instanceof ApiFailure && error.code === 'STEP_UP_REQUIRED' ? <Button loading={busy} onClick={() => { void stepUp(); }}>重新验证身份</Button>
         : error instanceof ApiFailure && [409, 412].includes(error.status) ? '操作或节点版本已变化。请重新读取并核对完整内容后再决定。'
           : '请核对权限、输入及服务状态。未将该请求记为成功。'} />}
   </>;
-  return { disabled: busy || Boolean(pending), busy, notice, start: (run: (key: string) => Promise<T>) => {
+  return { disabled: busy || Boolean(pending), busy, notice, start: (run: (key: string) => Promise<T>, read?: (key: string, signal: AbortSignal) => Promise<T>) => {
     if (lock.current || pending) return;
-    const key = crypto.randomUUID(); void send({ key, run: () => run(key) });
+    const key = crypto.randomUUID(); void send({ key, run: () => run(key), read: read ? signal => read(key, signal) : undefined });
   } };
 }
 
@@ -138,7 +163,8 @@ export function NodeActionCreate({ session, scope, invalidate, onCreated }: { se
         if (kind === 'node.resume') payload.health_report_id = health;
         if (kind === 'node.quarantine') payload.reason_code = reasonCode;
         const request = { scope, action_type: kind, target_version: node.version, ticket_id: ticket, reason, payload };
-        intent.start(key => api.createAction(request, session.csrf_token, key));
+        intent.start(key => api.createAction(request, session.csrf_token, key),
+          (key, signal) => api.actionByOwnRequest(key, scope, signal, {request}));
       }}>提交操作申请</Button>
     </Space>
   </section>;
@@ -255,7 +281,8 @@ export function ActionReview({ action, session, invalidate, onChanged }: { actio
     if((operation==='approve'||operation==='execute')&&modelReview?.report&&Number(modelReview.report.expires_unix)*1000<=Date.now())return;
     if (!revision) return;
     const snapshot = structuredClone(revision);
-    intent.start(key => api.mutateAction(snapshot, operation, reason, session.csrf_token, key));
+    intent.start(key => api.mutateAction(snapshot, operation, reason, session.csrf_token, key),
+      (key, signal) => api.actionByOwnRequest(key, snapshot.action.request.scope, signal, {actionId: snapshot.action.action_id}));
   }
   if (!specific) return <p className="muted">该类操作的写入能力尚未开放。</p>;
   return <section className="action-review" aria-label="核对与审批">

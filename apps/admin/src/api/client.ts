@@ -306,10 +306,12 @@ export class AdminClient {
     assertId(actionId);
     return this.actionRequest(`/admin/v1/actions/${encodeURIComponent(actionId)}`, { signal, headers: { Accept: 'application/json' } }, scope, actionId);
   }
-  async actionByOwnRequest(key: string, scope: Scope, signal?: AbortSignal): Promise<ActionRevision> {
+  async actionByOwnRequest(key: string, scope: Scope, signal?: AbortSignal, expected?: { actionId?: string; request?: AdminAction['request'] }): Promise<ActionRevision> {
     if (!/^[!-~]{1,128}$/.test(key)) throw new Error('INVALID_REQUEST_KEY');
     const query = new URLSearchParams({ request_key: key });
-    return this.actionRequest(`/admin/v1/action-requests?${query}`, { method: 'GET', signal, headers: { Accept: 'application/json' } }, scope, undefined, key);
+    const revision = await this.actionRequest(`/admin/v1/action-requests?${query}`, { method: 'GET', signal, headers: { Accept: 'application/json' } }, scope, expected?.actionId, key);
+    if (expected?.request && stable(revision.action.request) !== stable(expected.request)) throw new ApiFailure(409, 'REQUEST_MISMATCH');
+    return revision;
   }
   async createAction(request: AdminAction['request'], csrf: string, key: string): Promise<ActionRevision> {
     decode('AdminActionCreate', request);

@@ -1,7 +1,7 @@
 {
   "openapi_version": "0.1.21",
   "source_repository": "orange-agent-server",
-  "source_commit": "a20da222094c18cbedfbd1a10bb26012c4def644",
+  "source_commit": "ccea62f939849439da11244ea0d4f3042b640775",
   "files": {
     "admin.openapi.json": {
       "source": "contracts/openapi/admin.v1.json",

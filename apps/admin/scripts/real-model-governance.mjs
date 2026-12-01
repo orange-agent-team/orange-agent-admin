@@ -38,7 +38,7 @@ try{
     await sent.dispose();await route.abort('failed');
   });
   await page.getByRole('button',{name:'登记签名报告'}).click();
-  await page.getByRole('button',{name:'核对原请求'}).click();
+  await page.getByRole('button',{name:'用原键重试'}).click();
   await page.getByRole('region',{name:'已登记报告'}).getByText(f.envelope.signing_key_sha256,{exact:true}).waitFor();
   if(attachmentCalls!==2||keys[0]!==keys[1]||!keys[0])throw Error('Evidence replay changed idempotency key');
   await page.getByLabel('模型操作工单').fill('local-browser-model');

@@ -104,6 +104,42 @@ test('real MFA browser submits node intent and sees queued work rather than comp
   expect(sql(`SELECT state FROM nodes WHERE node_id='${node}';`)).toBe('draining');
 });
 
+test('a committed Admin intent with a lost response is recovered by GET without another write', async ({page}) => {
+  grants(false);
+  const node = nodeFixture();
+  const maker = await login(page);
+  let writes = 0;
+  let key = '';
+  await page.route('**/admin/v1/actions', async route => {
+    if (route.request().method() !== 'POST') { await route.continue(); return; }
+    writes++;
+    key = route.request().headers()['idempotency-key'];
+    const committed = await route.fetch();
+    expect(committed.status()).toBe(201);
+    await route.abort('connectionreset');
+  });
+  await page.getByRole('link', {name:'管理操作',exact:false}).first().click();
+  await page.getByRole('textbox',{name:'节点编号',exact:true}).fill(node);
+  await page.getByRole('button',{name:'读取节点状态',exact:true}).click();
+  await expect(page.getByText('当前状态：online · 目标版本：v1')).toBeVisible();
+  await page.getByRole('textbox',{name:'关联工单',exact:true}).fill('lost-admin-reply');
+  await page.getByRole('textbox',{name:'申请原因',exact:true}).fill('Local lost-response receipt verification');
+  await page.getByRole('button',{name:'提交操作申请',exact:true}).click();
+  await expect(page.getByText('提交结果尚未确认',{exact:true})).toBeVisible();
+  const read = page.waitForResponse(r => new URL(r.url()).pathname === '/admin/v1/action-requests');
+  await page.getByRole('button',{name:'只读核对',exact:true}).click();
+  const response = await read;
+  expect(response.request().method()).toBe('GET');
+  expect(response.status()).toBe(200);
+  expect(await response.headerValue('orange-request-key')).toBe(key);
+  const observed = decode('AdminAction',await response.json());
+  expect(observed.requested_by).toBe(maker.principal_id);
+  expect(observed.request.payload.node_id).toBe(node);
+  await expect(page.getByRole('button',{name:'读取最新审批预览',exact:true})).toBeVisible();
+  expect(writes).toBe(1);
+  expect(sql(`SELECT count(*) FROM admin_node_commands WHERE node_id='${node}';`)).toBe('0');
+});
+
 test('two real MFA subjects review the same immutable request and cannot bypass recovery evidence', async ({ page, browser }) => {
   grants(false); const node = nodeFixture(); const reviewer = fixture.users[1];
   if (reviewer.principal_id !== 'local-admin-auditor') throw new Error('Dedicated reviewer fixture required');

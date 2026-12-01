@@ -33,7 +33,10 @@ test('uncertain create freezes intent; explicit reconciliation reuses the same k
   await expect(page.getByText('提交结果尚未确认', { exact: true })).toBeVisible();
   expect(sent).toHaveLength(1);
   await expect(page.getByRole('textbox', { name: '节点编号', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: '核对原请求', exact: true }).click();
+  await page.getByRole('button', { name: '只读核对', exact: true }).click();
+  await expect(page.getByText('尚未找到已提交记录，可以稍后再查。')).toBeVisible();
+  expect(sent).toHaveLength(1);
+  await page.getByRole('button', { name: '用原键重试', exact: true }).click();
   await expect(page.getByRole('button', { name: '读取最新审批预览', exact: true })).toBeVisible();
   expect(sent).toHaveLength(2); expect(sent[1]).toEqual(sent[0]);
 });
@@ -43,6 +46,10 @@ test('maker cannot self approve; version-conflict response never displays execut
   let writes = 0;
   await page.route('**/admin/v1/**', async route => {
     const url = new URL(route.request().url());
+    if (url.pathname === '/admin/v1/action-requests') {
+      expect(route.request().method()).toBe('GET');
+      return route.fulfill({status:404,json:{code:'NOT_FOUND',message:'receipt not committed',request_id:'local-read',retry_class:'never'}});
+    }
     if (route.request().method() === 'POST') { writes++; return route.fulfill({ status: 412, json: { code: 'VERSION_CONFLICT', message: 'fixture version conflict', request_id: 'req_fixture', retry_class: 'never' } }); }
     if (url.pathname.endsWith('/session')) return route.fulfill({ json: operator() });
     if (url.pathname.endsWith('/session/permissions')) return route.fulfill({ json: scopePermissions(staging, operator()) });
