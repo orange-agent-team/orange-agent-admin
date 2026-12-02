@@ -59,11 +59,19 @@ def assemble(tree, output):
     if "site/index.html" not in inputs or not any(k.startswith("site/assets/") for k in inputs):raise ValueError("Missing client entry or assets")
     snapshot=(tree/"docs/contracts/snapshot.json").read_bytes()
     inputs["metadata/contract-snapshot.json"]=snapshot
+    pricing_snapshot=(tree/"docs/contracts/pricing-units.snapshot.json").read_bytes()
+    pricing=json.loads(pricing_snapshot)
+    inputs["metadata/pricing-units.snapshot.json"]=pricing_snapshot
+    for name in ("contracts/registry/pricing-units.v1.json","contracts/fixtures/pricing-unit-examples.v1.json"):
+        filename=Path(name).name
+        data=(tree/"docs/contracts"/filename).read_bytes()
+        if sha(data)!=pricing["sha256"][name]:raise ValueError("Pricing contract digest mismatch")
+        inputs["metadata/"+filename]=data
     inputs["metadata/package-lock.json"]=lock
     inputs["DEPLOYMENT.md"]=(tree/"docs/static-distribution.md").read_bytes()
     manifest={"schema":"orange-static-release-v1","surface":app.name,"source":commit,
               "node":subprocess.check_output([node,"--version"],text=True).strip(),"npm":subprocess.check_output([node,npm,"--version"],text=True).strip(),
-              "server_contract_source":json.loads(snapshot)["source_commit"],"lock_sha256":sha(lock),
+              "pricing_units_source":pricing["source"],"server_contract_source":json.loads(snapshot)["source_commit"],"lock_sha256":sha(lock),
               "sha256":{name:sha(data) for name,data in sorted(inputs.items())}}
     inputs["manifest.json"]=(json.dumps(manifest,indent=2)+"\n").encode()
     prefix="orange-"+app.name
@@ -92,6 +100,6 @@ with tempfile.TemporaryDirectory(dir=dest,prefix=".verify-") as tmp:
     else:os.link(outputs[0],published)
     record={"archive":published.name,"sha256":digest,"bytes":len(data),"source":commit,"target":"static-"+app.name,
             "identical_archives":2,"clean_offline_npm_installs":2,"server_contract_source":manifest["server_contract_source"],
-            "files":len(manifest["sha256"]),"smoke":smoke}
+            "pricing_units_source":manifest["pricing_units_source"],"files":len(manifest["sha256"]),"smoke":smoke}
     published.with_suffix(".json").write_text(json.dumps(record,indent=2)+"\n")
     print(json.dumps(record))
