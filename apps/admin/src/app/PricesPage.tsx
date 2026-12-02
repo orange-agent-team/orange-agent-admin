@@ -1,3 +1,4 @@
+import { DraftEstimate } from './PriceEstimate';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Card, Descriptions, Form, Input, InputNumber, Space, Table } from 'antd';
@@ -70,6 +71,7 @@ function ReviewedPrice({ row, scope, session, invalidate, refresh }: EditorProps
     ...(row.effective_at ? [{key:'effective',label:'指定生效时间',children:date(row.effective_at)}] : []),
     ...(row.publication_action_id ? [{key:'action',label:'发布操作',children:row.publication_action_id}] : []),
   ]}/>
+    <DraftEstimate draft={row}/>
     {canPublish && !action && <Form layout="vertical" disabled={intent.disabled} onFinish={()=>{
       if (!validTime || !id.test(ticket) || reason.trim().length < 5) return;
       const request={scope, target_version:row.target_version, ticket_id:ticket, reason, action_type:'pricing.publish',

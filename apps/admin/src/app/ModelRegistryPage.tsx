@@ -1,3 +1,4 @@
+import { FixedImageEstimate } from './PriceEstimate';
 import {useEffect,useRef,useState} from 'react';
 import {Alert,Button,Card,Descriptions,Space,Typography} from 'antd';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
@@ -82,6 +83,7 @@ export default function ModelRegistryPage({scope,session,queryKey,invalidate}:{s
       {key:'actor',label:'登记主体',children:row.registered_by}
     ]}/>}
   </Card>}
+  {row && allowed(session,'pricing.read',scope) && <FixedImageEstimate key={row.manifest_sha256} draft={row}/>}
   {row&&<ModelGovernance key={row.model.model_version_id} session={session} scope={scope} draft={row} queryKey={queryKey} invalidate={invalidate} refresh={()=>{void detail.refetch();void list.refetch();}}/>}
   {message&&<Alert type="info" title={message} action={stepUpNeeded?<Button disabled={busy} onClick={()=>void reauthenticate()}>重新验证身份</Button>:undefined}/>}</>;
 }

@@ -24,6 +24,30 @@ export async function exercisePrices(maker, checker, terms, screenshot) {
     }
     const row=await submit(maker,audio?'保存转写定价草稿':'保存定价草稿',audio?'/admin/v1/transcription-price-drafts':'/admin/v1/price-drafts',201);
     if(row.state!=='draft') throw Error('New draft is already published');
+    const beforeEstimate = postCount;
+    const outputUnit = maker.getByLabel('输出单位',{exact:true});
+    let charge;
+    if (audio) {
+      const duration = maker.getByLabel('已解码时长（毫秒）',{exact:true});
+      await duration.fill('600001');
+      await maker.getByText('转写支持 1 至 600000 毫秒的已解码音频。',{exact:true}).waitFor();
+      await duration.fill('60001');
+      charge = (60001n * BigInt(terms.price_per_minute) + 59999n) / 60000n;
+    } else {
+      await maker.getByLabel('输入单位',{exact:true}).fill('1');
+      await outputUnit.fill(String(terms.output_limit + 1));
+      await maker.getByText('输出单位超过此价格版本的上限。',{exact:true}).waitFor();
+      await outputUnit.fill('1');
+      charge = (BigInt(terms.input_price)+999n)/1000n + (BigInt(terms.output_price)+999n)/1000n;
+    }
+    const fee = charge * BigInt(terms.fee_bps)/10000n;
+    for (const [label, amount] of [['试算用户费用',charge],['试算平台服务费',fee],['试算提供方份额',charge-fee]]) {
+      const field = maker.getByLabel(label,{exact:true});
+      await field.waitFor();
+      if (await field.textContent() !== String(amount)) throw Error('Unexpected draft estimate '+label);
+    }
+    if (beforeEstimate !== postCount) throw Error('Read-only price estimate submitted an Admin action');
+    const estimate = {charge:String(charge),platform_fee:String(fee),provider_share:String(charge-fee),writes:0};
     await maker.getByLabel('生效时间（UTC 整秒）').fill(row.created_at);
     await maker.getByLabel('关联工单',{exact:true}).fill('browser-price-review');
     await maker.getByLabel('发布原因').fill('验证本地开发积分定价');
@@ -47,7 +71,7 @@ export async function exercisePrices(maker, checker, terms, screenshot) {
     await maker.locator('[data-row-key="'+row.price_version_id+'"]').getByText('已生效',{exact:true}).waitFor();
     if(postCount!==4) throw Error('Unexpected number of pricing writes '+postCount);
     await maker.screenshot({path:screenshot,fullPage:true});
-    return {post_count:postCount,price_version_id:row.price_version_id,action_id:action.action_id};
+    return {post_count:postCount,price_version_id:row.price_version_id,action_id:action.action_id,estimate};
   } finally {
     for (const page of [maker,checker]) page.off('request',countPost);
   }
