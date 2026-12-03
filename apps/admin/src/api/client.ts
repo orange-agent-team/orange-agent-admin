@@ -274,6 +274,16 @@ export class AdminClient {
     if (event.result !== 'recorded') throw new ApiFailure(0, 'INVALID_RESPONSE');
     return event;
   }
+  async nodeCapacity(scope:Scope,nodeId:string,signal?:AbortSignal){
+    assertId(nodeId);assertId(scope.scope_id);
+    const q=new URLSearchParams({environment:scope.environment,scope_kind:scope.kind,scope_id:scope.scope_id});
+    const value=decode('NodeCapacity',await this.read('/admin/v1/nodes/'+encodeURIComponent(nodeId)+'/capacity?'+q,signal));
+    if(value.node_id!==nodeId||scopeKey(value.scope)!==scopeKey(scope)||
+       (scope.kind==='region'&&scope.scope_id!==value.region_id)||(scope.kind==='resource'&&scope.scope_id!==nodeId))throw new ApiFailure(403,'TARGET_MISMATCH');
+    if([value.output_writers,value.policy_generation,value.observed_at_unix].some(n=>BigInt(n)>9223372036854775807n)||
+       !Number.isFinite(new Date(Number(value.observed_at_unix)*1000).getTime()))throw new ApiFailure(200,'UNCONFIRMED_RESPONSE');
+    return value;
+  }
   async node(scope: Scope, nodeId: string, signal?: AbortSignal) {
     assertId(nodeId);
     const node = decode('Node', await this.read(`/admin/v1/nodes/${encodeURIComponent(nodeId)}?environment=${scope.environment}`, signal));
