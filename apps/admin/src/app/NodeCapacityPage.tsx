@@ -2,12 +2,14 @@ import {useEffect,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {Alert,Button,Card,Input,Space,Spin,Typography} from 'antd';
 import {AdminClient} from '../api/client';
-import type {NodeCapacity,Scope} from '../api/contracts';
+import type {AdminSession,NodeCapacity,Scope} from '../api/contracts';
+
+import {NodeOutputPolicyForm} from './NodeOutputPolicyForm';
 
 const api=new AdminClient();
 const allocation:Record<NodeCapacity['allocation'],string>={none:'无在途分配',offered:'等待 Worker 确认',started:'已授予启动权限',unknown:'结果待核对，槽位仍占用'};
 const status:Record<NodeCapacity['status'],string>={pending:'待注册',online:'在线',offline:'离线',draining:'排空中',quarantined:'隔离中',revoked:'已撤销'};
-export default function NodeCapacityPage({scope,queryKey}:{scope:Scope;queryKey:string[]}){
+export default function NodeCapacityPage({scope,queryKey,session,invalidate}:{scope:Scope;queryKey:string[];session:AdminSession;invalidate:()=>void}){
  const [input,setInput]=useState(''),[selected,setSelected]=useState('');
  const valid=/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(input);
  const query=useQuery({queryKey:[...queryKey,'node-capacity',selected],enabled:!!selected,
@@ -28,6 +30,6 @@ export default function NodeCapacityPage({scope,queryKey}:{scope:Scope;queryKey:
          <dt>输出写入占用 / 上限</dt><dd>{query.data.output_writers} / {query.data.output_limit}</dd>
          <dt>策略代次</dt><dd>{query.data.policy_generation}</dd><dt>观测时间</dt>
          <dd><time dateTime={new Date(Number(query.data.observed_at_unix)*1000).toISOString()}>{new Date(Number(query.data.observed_at_unix)*1000).toLocaleString()}</time></dd>
-       </dl></section></Card>)}
+       </dl></section><NodeOutputPolicyForm key={selected} scope={scope} node={selected} session={session} invalidate={invalidate} afterApply={()=>void query.refetch()}/></Card>)}
  </section>;
 }

@@ -13,6 +13,7 @@ const states: Record<string, [string, string]> = {
   rejected: ['已拒绝', 'red'], cancelled: ['已取消', 'default'], expired: ['已过期', 'default'],
 };
 const actionNames: Record<string, string> = {
+  'node.output_limit':'调整节点输出上限',
   'run.cancel': '取消运行', 'node.drain': '节点排空', 'node.quarantine': '节点隔离', 'node.resume': '节点恢复',
   'model.activate': '启用模型', 'model.disable': '下架模型', 'account.restrict': '限制账户',
   'credential.revoke': '撤销凭证', 'payment.refund': '退款申请', 'ledger.reverse': '账务冲正',

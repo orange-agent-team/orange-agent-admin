@@ -15,6 +15,7 @@ export interface AdminAction {
   created_at: string; expires_at: string; business_ref?: string; reconciliation_case_id?: string;
 }
 export interface ActionList { data: AdminAction[]; next_cursor?: string }
+export interface NodeOutputPolicy {scope:Scope;node_id:string;limit_override:number|null;effective_limit:number;target_version:string}
 export interface NodeCapacity{scope:Scope;node_id:string;region_id:string;status:NodeView['status'];policy_generation:string;allocation:'none'|'offered'|'started'|'unknown';output_writers:string;output_limit:number;observed_at_unix:string}
 export interface NodeView { node_id: string; region_id: string; status: 'pending' | 'online' | 'draining' | 'offline' | 'quarantined' | 'revoked'; version: string; health_report_id?: string }
 export interface AdminScopePermissions { principal_id: string; scope: Scope; permissions: string[]; policy_version: string }
@@ -148,6 +149,7 @@ const validators = {
   Overview: ajv.compile<Overview>({ $ref: `${schema.$id}#/$defs/Overview` }),
   AdminAction: ajv.compile<AdminAction>({ $ref: `${schema.$id}#/$defs/AdminAction` }),
   AdminActionCreate: ajv.compile<AdminAction['request']>({ $ref: `${schema.$id}#/$defs/AdminActionCreate` }),
+  NodeOutputPolicy:ajv.compile<NodeOutputPolicy>({$ref:`${schema.$id}#/$defs/NodeOutputPolicy`}),
   NodeCapacity:ajv.compile<NodeCapacity>({$ref:`${schema.$id}#/$defs/NodeCapacity`}),
   Node: ajv.compile<NodeView>({ $ref: `${schema.$id}#/$defs/Node` }),
   AdminActionList: ajv.compile<ActionList>({ $ref: `${schema.$id}#/$defs/AdminActionList` }),
@@ -156,7 +158,7 @@ const validators = {
   AuditEventList: ajv.compile<AuditEventList>({ $ref: `${schema.$id}#/$defs/AuditEventList` }),
   Error: ajv.compile<ErrorBody>({ $ref: `${schema.$id}#/$defs/Error` }),
 };
-interface Types { NodeCapacity:NodeCapacity; SignedModelCertification:CertificationEnvelope; ModelCertificationDetail:CertificationDetail; ModelCertificationPage:CertificationPage; ModelCertificationSummary:CertificationSummary;  RegistryManifestV1:RegistryManifest; ModelDraftReceipt:ModelDraft; ModelVersionList:ModelPage; DeviceIssuerKeyReview:DeviceIssuerKeyReview; DeviceIssuerPage:DeviceIssuerPage; StatementRunList:StatementRuns; StatementReport:StatementReport; StatementIssueEvidence:StatementProof;  TestRefundReview:TestRefundReview; TranscriptionPriceDraftList:TranscriptionPriceDraftList; TranscriptionPriceDraft:TranscriptionPriceDraft; TranscriptionPriceDraftTerms:TranscriptionPriceDraftTerms; AdminRoleBinding: RoleBinding; SupportContent:SupportExcerpt; SupportGrantList:GrantPage; SupportGrantDetail:GrantDetail; SupportConsentReview:ConsentReview; TextPriceDraftList: TextPriceDraftList; TextPriceDraft: TextPriceDraft; TextPriceDraftTerms: TextPriceDraftTerms; ReconciliationCaseActivity:CaseActivity; ReconciliationCase: ReconciliationCase; ReconciliationCaseList: CasePage; AdminScopePermissions: AdminScopePermissions; AuditEvent: AuditEvent; AuditEventList: AuditEventList; SessionRevocationContext: { csrf_token: string }; AdminSession: AdminSession; Overview: Overview; AdminAction: AdminAction; AdminActionCreate: AdminAction['request']; Node: NodeView; AdminActionList: ActionList; Error: ErrorBody }
+interface Types { NodeOutputPolicy:NodeOutputPolicy; NodeCapacity:NodeCapacity; SignedModelCertification:CertificationEnvelope; ModelCertificationDetail:CertificationDetail; ModelCertificationPage:CertificationPage; ModelCertificationSummary:CertificationSummary;  RegistryManifestV1:RegistryManifest; ModelDraftReceipt:ModelDraft; ModelVersionList:ModelPage; DeviceIssuerKeyReview:DeviceIssuerKeyReview; DeviceIssuerPage:DeviceIssuerPage; StatementRunList:StatementRuns; StatementReport:StatementReport; StatementIssueEvidence:StatementProof;  TestRefundReview:TestRefundReview; TranscriptionPriceDraftList:TranscriptionPriceDraftList; TranscriptionPriceDraft:TranscriptionPriceDraft; TranscriptionPriceDraftTerms:TranscriptionPriceDraftTerms; AdminRoleBinding: RoleBinding; SupportContent:SupportExcerpt; SupportGrantList:GrantPage; SupportGrantDetail:GrantDetail; SupportConsentReview:ConsentReview; TextPriceDraftList: TextPriceDraftList; TextPriceDraft: TextPriceDraft; TextPriceDraftTerms: TextPriceDraftTerms; ReconciliationCaseActivity:CaseActivity; ReconciliationCase: ReconciliationCase; ReconciliationCaseList: CasePage; AdminScopePermissions: AdminScopePermissions; AuditEvent: AuditEvent; AuditEventList: AuditEventList; SessionRevocationContext: { csrf_token: string }; AdminSession: AdminSession; Overview: Overview; AdminAction: AdminAction; AdminActionCreate: AdminAction['request']; Node: NodeView; AdminActionList: ActionList; Error: ErrorBody }
 export function decode<K extends keyof Types>(kind: K, value: unknown): Types[K] {
   if (!validators[kind](value)) throw new Error('INVALID_RESPONSE');
   return value as Types[K];

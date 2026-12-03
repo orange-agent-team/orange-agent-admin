@@ -274,6 +274,15 @@ export class AdminClient {
     if (event.result !== 'recorded') throw new ApiFailure(0, 'INVALID_RESPONSE');
     return event;
   }
+  async nodeOutputPolicy(scope:Scope,nodeId:string,signal?:AbortSignal){
+    assertId(nodeId);assertId(scope.scope_id);
+    const q=new URLSearchParams({environment:scope.environment,scope_kind:scope.kind,scope_id:scope.scope_id});
+    const data=decode('NodeOutputPolicy',await this.read('/admin/v1/nodes/'+encodeURIComponent(nodeId)+'/output-policy?'+q,signal));
+    if(data.node_id!==nodeId||scopeKey(scope)!==scopeKey(data.scope)||(scope.kind==='resource'&&nodeId!==scope.scope_id))throw new ApiFailure(403,'TARGET_MISMATCH');
+    if((data.limit_override!==null&&data.limit_override!==data.effective_limit)||
+       !data.target_version.endsWith('-'+(data.limit_override??'default')))throw new ApiFailure(200,'UNCONFIRMED_RESPONSE');
+    return data;
+  }
   async nodeCapacity(scope:Scope,nodeId:string,signal?:AbortSignal){
     assertId(nodeId);assertId(scope.scope_id);
     const q=new URLSearchParams({environment:scope.environment,scope_kind:scope.kind,scope_id:scope.scope_id});

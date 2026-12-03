@@ -56,7 +56,7 @@ export default function AuthorizedApp({ session, invalidate, logout }: { session
             <Suspense fallback={<Spin/>}><ModelRegistryPage scope={scope} queryKey={key} session={scopedSession} invalidate={invalidate}/></Suspense>:<Empty description="没有平台模型目录权限"/>}/>
           <Route path="/device-issuers" element={permitted('device_issuers.read')&&scope.environment==='dev'&&['platform','region'].includes(scope.kind)?
             <Suspense fallback={<Spin/>}><DeviceIssuersPage scope={scope} queryKey={key} session={scopedSession} invalidate={invalidate}/></Suspense>:<Empty description="没有此范围的签发 CA 查看权限"/>}/>
-          <Route path="/node-capacity" element={permitted('nodes.read')?<Suspense fallback={<Spin/>}><NodeCapacityPage key={JSON.stringify(key)} scope={scope} queryKey={key}/></Suspense>:<Empty description="没有节点查看权限"/>}/>
+          <Route path="/node-capacity" element={permitted('nodes.read')?<Suspense fallback={<Spin/>}><NodeCapacityPage key={JSON.stringify(key)} scope={scope} queryKey={key} session={scopedSession} invalidate={invalidate}/></Suspense>:<Empty description="没有节点查看权限"/>}/>
           <Route path="/audit-events" element={permitted('audit.read') ? <Suspense fallback={<Spin />}><AuditPage scope={scope} queryKey={key} /></Suspense> : <Empty description="没有审计记录查看权限" />} />
           <Route path="*" element={<Navigate replace to={items[0].path} />} />
         </Routes>}</main>
